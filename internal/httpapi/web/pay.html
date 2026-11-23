@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Invoice {{.Number}} · {{.Business}}</title>
+<style>
+  :root { --bg:#f4f5f7; --card:#fff; --fg:#1b1f24; --muted:#667085; --line:#e4e7ec; --accent:#0a7d3b; --warn:#b42318; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#111418; --card:#1a1e24; --fg:#eceff3; --muted:#98a2b3; --line:#2b313a; --accent:#32c06b; --warn:#f97066; } }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.5 system-ui,-apple-system,Segoe UI,sans-serif; }
+  main { max-width:560px; margin:0 auto; padding:20px 14px 48px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:20px; margin-bottom:16px; }
+  h1 { font-size:15px; font-weight:600; color:var(--muted); margin:0 0 2px; }
+  .num { font-size:24px; font-weight:700; margin:0; }
+  .row { display:flex; justify-content:space-between; gap:12px; padding:7px 0; }
+  .row.item { border-bottom:1px solid var(--line); }
+  .muted { color:var(--muted); font-size:14px; }
+  .total { font-size:30px; font-weight:800; margin:6px 0 2px; }
+  .badge { display:inline-block; padding:2px 10px; border-radius:999px; font-size:13px; font-weight:600; background:var(--line); }
+  .badge.paid { background:#d1fadf; color:#05603a; } .badge.overdue { background:#fee4e2; color:var(--warn); }
+  label { display:block; font-size:14px; color:var(--muted); margin-bottom:4px; }
+  input { width:100%; font:inherit; padding:12px; border-radius:10px; border:1px solid var(--line); background:var(--bg); color:var(--fg); }
+  button { width:100%; margin-top:12px; font:inherit; font-weight:700; padding:14px; border:0; border-radius:10px; background:var(--accent); color:#fff; cursor:pointer; }
+  button:disabled { opacity:.6; cursor:default; }
+  #msg { margin-top:12px; min-height:1.5em; font-size:15px; }
+  .err { color:var(--warn); } .ok { color:var(--accent); font-weight:600; }
+  .big { text-align:center; padding:28px 10px; } .big .tick { font-size:44px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="card">
+    <h1>{{.Business}}</h1>
+    <p class="num">Invoice {{.Number}}</p>
+    <p class="muted">For {{.CustomerName}} · Due {{.DueDate}}
+      {{if eq .Status "paid"}}<span class="badge paid">Paid</span>
+      {{else if eq .Status "void"}}<span class="badge">Cancelled</span>
+      {{else if .Overdue}}<span class="badge overdue">Overdue</span>{{end}}</p>
+    {{range .Items}}<div class="row item"><span>{{.Description}} <span class="muted">× {{.Qty}}</span></span><span>{{.Amount}}</span></div>{{end}}
+    <div class="row"><span class="muted">Total</span><span>{{.Total}}</span></div>
+    {{if ne .Paid .Total}}<div class="row"><span class="muted">Paid so far</span><span>{{.Paid}}</span></div>{{end}}
+    <div class="muted">Amount due</div>
+    <div class="total" id="balance">{{.Balance}}</div>
+    {{if .Notes}}<p class="muted">{{.Notes}}</p>{{end}}
+  </div>
+
+  {{if .Payable}}
+  <div class="card" id="payCard">
+    {{if .MpesaOn}}
+    <label for="phone">M-Pesa phone number</label>
+    <input id="phone" type="tel" inputmode="tel" autocomplete="tel" value="{{.Phone}}" placeholder="07XX XXX XXX">
+    <button id="payBtn">Pay {{.Balance}} with M-Pesa</button>
+    <div id="msg" role="status"></div>
+    {{end}}
+    {{if .Paybill}}<p class="muted">Or pay via Paybill <b>{{.Paybill}}</b>, account number <b>{{.Number}}</b>.</p>{{end}}
+  </div>
+  {{else if eq .Status "paid"}}
+  <div class="card big"><div class="tick">✅</div><b>This invoice is paid. Thank you!</b></div>
+  {{end}}
+</main>
+<script>
+(function () {
+  var token = "{{.Token}}";
+  var btn = document.getElementById("payBtn"), msg = document.getElementById("msg");
+  if (!btn) return;
+  var timer = null;
+
+  function say(text, cls) { msg.textContent = text; msg.className = cls || ""; }
+
+  function done() {
+    document.getElementById("payCard").innerHTML = '<div class="big"><div class="tick">✅</div><b>Payment received. Thank you!</b></div>';
+  }
+
+  function poll() {
+    fetch("/pay/" + token + "/status", { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (s) {
+      if (s.status === "paid") { clearInterval(timer); return done(); }
+      if (s.attempt && s.attempt.status === "failed" || s.attempt && s.attempt.status === "timeout") {
+        clearInterval(timer); btn.disabled = false;
+        say((s.attempt.message || "The payment was not completed.") + " You can try again.", "err");
+      }
+    }).catch(function () {});
+  }
+
+  btn.addEventListener("click", function () {
+    btn.disabled = true; say("Sending the M-Pesa prompt…");
+    fetch("/pay/" + token + "/mpesa", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ phone: document.getElementById("phone").value })
+    }).then(function (r) { return r.json().then(function (b) { return { ok: r.ok, body: b }; }); }).then(function (res) {
+      if (!res.ok) { btn.disabled = false; return say(res.body.error || "Could not start the payment.", "err"); }
+      say("Check your phone and enter your M-Pesa PIN to approve the payment.", "ok");
+      timer = setInterval(poll, 2000);
+    }).catch(function () { btn.disabled = false; say("Network error. Please try again.", "err"); });
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Invoicer</title>
+<style>
+  :root { --bg:#f4f5f7; --card:#fff; --fg:#1b1f24; --muted:#667085; --line:#e4e7ec; --accent:#0a7d3b; --warn:#b42318; --blue:#175cd3; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#111418; --card:#1a1e24; --fg:#eceff3; --muted:#98a2b3; --line:#2b313a; --accent:#32c06b; --warn:#f97066; --blue:#84adff; } }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.45 system-ui,-apple-system,Segoe UI,sans-serif; }
+  header { display:flex; align-items:center; justify-content:space-between; padding:14px 20px; background:var(--card); border-bottom:1px solid var(--line); }
+  header h1 { margin:0; font-size:18px; }
+  main { max-width:1100px; margin:0 auto; padding:18px 14px 60px; }
+  .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; margin-bottom:18px; }
+  .stat, .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 16px; }
+  .stat b { display:block; font-size:22px; margin-top:2px; } .stat span { color:var(--muted); font-size:13px; }
+  .stat.warn b { color:var(--warn); }
+  .toolbar { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:12px; }
+  .tabs button { background:var(--card); } .tabs button.on { background:var(--blue); color:#fff; border-color:var(--blue); }
+  input, select, textarea { font:inherit; padding:8px 10px; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--fg); }
+  button { font:inherit; padding:7px 12px; border:1px solid var(--line); border-radius:8px; background:var(--card); color:var(--fg); cursor:pointer; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
+  button.small { padding:3px 8px; font-size:13px; }
+  .wrap { overflow-x:auto; } table { width:100%; border-collapse:collapse; font-size:14px; }
+  th, td { text-align:left; padding:9px 8px; border-bottom:1px solid var(--line); white-space:nowrap; } th { color:var(--muted); font-weight:500; font-size:12px; }
+  .badge { padding:2px 9px; border-radius:999px; font-size:12px; font-weight:600; background:var(--line); }
+  .b-paid { background:#d1fadf; color:#05603a; } .b-partially_paid { background:#fef0c7; color:#93370d; }
+  .b-open { background:#d1e9ff; color:#175cd3; } .b-overdue { background:#fee4e2; color:var(--warn); } .b-void { background:var(--line); color:var(--muted); }
+  .actions { display:flex; gap:5px; }
+  dialog { border:1px solid var(--line); border-radius:14px; background:var(--card); color:var(--fg); padding:20px; width:min(520px,94vw); }
+  dialog::backdrop { background:rgba(0,0,0,.45); }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; } label { display:block; font-size:13px; color:var(--muted); margin:8px 0 3px; }
+  dialog input, dialog textarea { width:100%; }
+  h2 { font-size:15px; margin:22px 0 8px; } .muted { color:var(--muted); } .err { color:var(--warn); }
+  #toast { position:fixed; bottom:18px; left:50%; transform:translateX(-50%); background:#101828; color:#fff; padding:10px 16px; border-radius:10px; display:none; max-width:90vw; }
+</style>
+</head>
+<body>
+<header><h1>🧾 Invoicer</h1><div><button id="newBtn" class="primary">+ New invoice</button> <button id="keyBtn">API key</button></div></header>
+<main>
+  <div class="stats" id="stats"></div>
+  <div class="toolbar">
+    <span class="tabs" id="tabs"></span>
+    <input id="q" type="search" placeholder="Search name, phone, INV-…" style="flex:1;min-width:160px">
+  </div>
+  <div class="card wrap"><table>
+    <thead><tr><th>Invoice</th><th>Customer</th><th>Total</th><th>Balance</th><th>Due</th><th>Status</th><th></th></tr></thead>
+    <tbody id="rows"></tbody></table>
+    <p id="empty" class="muted" style="display:none;padding:10px">No invoices match.</p></div>
+
+  <h2>Needs attention</h2>
+  <div class="card" id="attention"><span class="muted">Nothing needs attention.</span></div>
+</main>
+
+<dialog id="dlg"><form method="dialog" id="form">
+  <b>New invoice</b>
+  <label>Customer name</label><input id="f_name" required>
+  <div class="grid2"><div><label>Phone (M-Pesa)</label><input id="f_phone" placeholder="0712 345 678"></div>
+  <div><label>Email (optional)</label><input id="f_email" type="email"></div></div>
+  <label>Description</label><input id="f_desc" required>
+  <div class="grid2"><div><label>Quantity</label><input id="f_qty" type="number" min="1" value="1"></div>
+  <div><label>Unit price (KES)</label><input id="f_price" type="number" min="1" required></div></div>
+  <label>Due date</label><input id="f_due" type="date" required>
+  <label>Notes (optional)</label><textarea id="f_notes" rows="2"></textarea>
+  <p class="err" id="f_err"></p>
+  <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" id="cancelBtn">Cancel</button><button class="primary" id="saveBtn">Create &amp; schedule reminders</button></div>
+</form></dialog>
+<div id="toast"></div>
+
+<script>
+var KEY = sessionStorage.getItem("key") || "";
+var filter = "", $ = function (id) { return document.getElementById(id); };
+var TABS = [["", "All"], ["unpaid", "Unpaid"], ["overdue", "Overdue"], ["paid", "Paid"], ["void", "Void"]];
+
+function toast(t) { var e = $("toast"); e.textContent = t; e.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(function () { e.style.display = "none"; }, 3500); }
+function money(minor, cur) { var w = Math.trunc(minor / 100), c = Math.abs(minor % 100); return (cur || "KES") + " " + w.toLocaleString() + (c ? "." + String(c).padStart(2, "0") : ""); }
+function el(tag, text, cls) { var e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; }
+
+function api(method, path, body, extra) {
+  var h = { "Authorization": "Bearer " + KEY };
+  if (body !== undefined) h["Content-Type"] = "application/json";
+  Object.assign(h, extra || {});
+  return fetch(path, { method: method, headers: h, body: body === undefined ? undefined : JSON.stringify(body) }).then(function (r) {
+    return r.json().catch(function () { return {}; }).then(function (b) {
+      if (r.status === 401) { askKey(); throw new Error("API key required"); }
+      if (!r.ok) throw new Error(b.error || ("HTTP " + r.status));
+      return b;
+    });
+  });
+}
+
+function askKey() {
+  var k = prompt("Enter your API key (printed in the server console on first start, also in data/secrets.json):", KEY);
+  if (k) { KEY = k.trim(); sessionStorage.setItem("key", KEY); refresh(); }
+}
+
+function stat(label, value, warn) { var d = el("div", null, "stat" + (warn ? " warn" : "")); d.append(el("span", label), el("b", value)); return d; }
+
+function renderStats(s) {
+  var box = $("stats"); box.replaceChildren(
+    stat("Outstanding", money(s.outstanding_minor, s.currency)), stat("Overdue", money(s.overdue_minor, s.currency) + " (" + s.overdue_count + ")", s.overdue_count > 0),
+    stat("Collected this month", money(s.paid_this_month_minor, s.currency)), stat("Open invoices", String(s.open_count)));
+}
+
+function renderTabs() {
+  var t = $("tabs"); t.replaceChildren();
+  TABS.forEach(function (x) { var b = el("button", x[1], filter === x[0] ? "on" : ""); b.onclick = function () { filter = x[0]; renderTabs(); loadInvoices(); }; t.append(b); });
+}
+
+function act(label, fn, cls) { var b = el("button", label, "small " + (cls || "")); b.onclick = function () { fn().then(function (m) { if (m) toast(m); refresh(); }).catch(function (e) { toast("Error: " + e.message); }); }; return b; }
+
+function renderRows(list) {
+  var rows = $("rows"); rows.replaceChildren(); $("empty").style.display = list.length ? "none" : "block";
+  list.forEach(function (i) {
+    var tr = el("tr"), status = i.overdue ? "overdue" : i.status;
+    var label = i.overdue ? "Overdue " + i.days_overdue + "d" : i.status.replace("_", " ");
+    var cust = el("td"); cust.append(el("div", i.customer.name), el("div", i.customer.phone || i.customer.email, "muted"));
+    var badge = el("td"); badge.append(el("span", label, "badge b-" + status));
+    var acts = el("td"), box = el("div", null, "actions");
+    if (i.status === "open" || i.status === "partially_paid") {
+      box.append(act("Remind", function () { return api("POST", "/api/invoices/" + i.id + "/remind").then(function (r) { return "Queued " + r.queued + " message(s)"; }); }));
+      box.append(act("Paid in cash", function () {
+        var v = prompt("Amount received (KES)", i.balance_minor / 100); if (!v) return Promise.resolve();
+        return api("POST", "/api/invoices/" + i.id + "/payments", { amount_minor: Math.round(parseFloat(v) * 100), method: "cash" }).then(function () { return "Payment recorded"; });
+      }));
+      box.append(act("Void", function () { return confirm("Void " + i.number + "?") ? api("POST", "/api/invoices/" + i.id + "/void").then(function () { return "Voided"; }) : Promise.resolve(); }));
+    }
+    var copy = el("button", "Copy link", "small"); copy.onclick = function () { navigator.clipboard.writeText(i.pay_url).then(function () { toast("Pay link copied"); }); }; box.append(copy);
+    acts.append(box);
+    tr.append(el("td", i.number), cust, el("td", money(i.total_minor, i.currency)), el("td", money(i.balance_minor, i.currency)), el("td", i.due_date), badge, acts);
+    rows.append(tr);
+  });
+}
+
+function renderAttention(failed, unmatched) {
+  var box = $("attention"); box.replaceChildren();
+  if (!failed.length && !unmatched.length) { box.append(el("span", "Nothing needs attention.", "muted")); return; }
+  failed.forEach(function (n) {
+    var d = el("div"); d.append(el("b", "Undelivered " + n.channel + " to " + n.to + ": "), el("span", n.last_error || "", "err"), document.createTextNode(" "));
+    d.append(act("Retry", function () { return api("POST", "/api/notifications/" + n.id + "/retry").then(function () { return "Re-queued"; }); }, "small")); box.append(d);
+  });
+  unmatched.forEach(function (p) {
+    var d = el("div"); d.append(el("b", "Unmatched payment " + money(p.amount_minor) + " (" + p.reference + "): "), el("span", "customer used an unknown account number. "));
+    d.append(act("Assign to invoice", function () {
+      var n = prompt("Invoice number to credit (e.g. INV-0003)"); if (!n) return Promise.resolve();
+      return api("POST", "/api/payments/" + p.id + "/assign", { invoice: n }).then(function () { return "Assigned"; });
+    })); box.append(d);
+  });
+}
+
+function loadInvoices() { return api("GET", "/api/invoices?status=" + encodeURIComponent(filter) + "&q=" + encodeURIComponent($("q").value)).then(renderRows); }
+
+function refresh() {
+  if (!KEY) return askKey();
+  Promise.all([api("GET", "/api/stats"), loadInvoices(), api("GET", "/api/notifications?status=failed"), api("GET", "/api/payments/unmatched")])
+    .then(function (r) { renderStats(r[0]); renderAttention(r[2], r[3]); }).catch(function () {});
+}
+
+$("keyBtn").onclick = askKey;
+$("q").oninput = function () { clearTimeout($("q").t); $("q").t = setTimeout(loadInvoices, 250); };
+$("newBtn").onclick = function () {
+  var d = new Date(); d.setDate(d.getDate() + 14); $("f_due").value = d.toISOString().slice(0, 10);
+  $("f_err").textContent = ""; $("dlg").showModal();
+};
+$("cancelBtn").onclick = function () { $("dlg").close(); };
+$("form").onsubmit = function (ev) {
+  ev.preventDefault();
+  var body = {
+    customer: { name: $("f_name").value, phone: $("f_phone").value, email: $("f_email").value },
+    items: [{ description: $("f_desc").value, quantity: parseInt($("f_qty").value, 10), unit_price_minor: Math.round(parseFloat($("f_price").value) * 100) }],
+    due_date: $("f_due").value, notes: $("f_notes").value
+  };
+  api("POST", "/api/invoices", body, { "Idempotency-Key": crypto.randomUUID() }).then(function (inv) {
+    $("dlg").close(); $("form").reset(); toast("Created " + inv.number + ". Pay link: " + inv.pay_url); refresh();
+  }).catch(function (e) { $("f_err").textContent = e.message; });
+};
+
+renderTabs(); refresh(); setInterval(function () { if (KEY && !$("dlg").open) refresh(); }, 5000);
+</script>
+</body>
+</html>
