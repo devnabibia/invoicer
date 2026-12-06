@@ -291,6 +291,9 @@ func TestWebhookSecurity(t *testing.T) {
 	if code, _, _ := a.do("POST", "/hooks/stk/"+secret, strings.Repeat("x", 100<<10)); code != 400 && code != 413 {
 		t.Errorf("oversized body: %d", code)
 	}
+	if code, _, _ := a.do("POST", "/hooks/stk/"+secret, strings.Repeat("x", (1<<20)+1)); code != 400 && code != 413 {
+		t.Errorf("webhook body above 1 MiB must be rejected: %d", code)
+	}
 }
 
 func TestPaybillFlowAndUnmatchedPayments(t *testing.T) {
