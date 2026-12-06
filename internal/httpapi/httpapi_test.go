@@ -162,6 +162,31 @@ func token(inv map[string]any) string { return fmt.Sprint(inv["token"]) }
 
 // ---------- tests ----------
 
+func TestInvoicePDFDownloadRequiresAPIKey(t *testing.T) {
+	a, _ := newApp(t)
+	inv := a.createInvoice("0712345678")
+	id := fmt.Sprint(inv["id"])
+
+	unauth, err := http.Get(a.url + "/api/invoices/" + id + "/pdf")
+	if err != nil { t.Fatal(err) }
+	if unauth.StatusCode != http.StatusUnauthorized { t.Fatalf("unauthenticated PDF request: %d", unauth.StatusCode) }
+	unauth.Body.Close()
+
+	req, _ := http.NewRequest(http.MethodGet, a.url+"/api/invoices/"+id+"/pdf", nil)
+	req.Header.Set("Authorization", "Bearer "+apiKey)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil { t.Fatal(err) }
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	if err != nil { t.Fatal(err) }
+	if resp.StatusCode != http.StatusOK || resp.Header.Get("Content-Type") != "application/pdf" {
+		t.Fatalf("unexpected PDF response: %d %q", resp.StatusCode, resp.Header.Get("Content-Type"))
+	}
+	if !bytes.HasPrefix(body, []byte("%PDF-1.4")) || !bytes.Contains(body, []byte("INV-0001")) || !bytes.Contains(body, []byte("BALANCE DUE")) {
+		t.Fatalf("PDF output is missing expected invoice content")
+	}
+}
+
 func TestAPIRequiresKey(t *testing.T) {
 	a, _ := newApp(t)
 	for _, tc := range []struct{ name, auth string }{{"none", ""}, {"wrong", "Bearer nope"}, {"basic", "Basic abc"}} {
