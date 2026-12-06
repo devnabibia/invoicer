@@ -168,17 +168,25 @@ func TestInvoicePDFDownloadRequiresAPIKey(t *testing.T) {
 	id := fmt.Sprint(inv["id"])
 
 	unauth, err := http.Get(a.url + "/api/invoices/" + id + "/pdf")
-	if err != nil { t.Fatal(err) }
-	if unauth.StatusCode != http.StatusUnauthorized { t.Fatalf("unauthenticated PDF request: %d", unauth.StatusCode) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if unauth.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated PDF request: %d", unauth.StatusCode)
+	}
 	unauth.Body.Close()
 
 	req, _ := http.NewRequest(http.MethodGet, a.url+"/api/invoices/"+id+"/pdf", nil)
 	req.Header.Set("Authorization", "Bearer "+apiKey)
 	resp, err := http.DefaultClient.Do(req)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer resp.Body.Close()
 	body, err := io.ReadAll(resp.Body)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if resp.StatusCode != http.StatusOK || resp.Header.Get("Content-Type") != "application/pdf" {
 		t.Fatalf("unexpected PDF response: %d %q", resp.StatusCode, resp.Header.Get("Content-Type"))
 	}
