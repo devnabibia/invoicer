@@ -166,12 +166,12 @@ func (s *Service) RecurringTick() {
 }
 
 type CustomerSummary struct {
-	ID               string         `json:"id"`
+	ID               string          `json:"id"`
 	Customer         domain.Customer `json:"customer"`
-	InvoiceCount     int            `json:"invoice_count"`
-	OutstandingMinor int64          `json:"outstanding_minor"`
-	PaidMinor        int64          `json:"paid_minor"`
-	LastInvoiceAt    time.Time      `json:"last_invoice_at"`
+	InvoiceCount     int             `json:"invoice_count"`
+	OutstandingMinor int64           `json:"outstanding_minor"`
+	PaidMinor        int64           `json:"paid_minor"`
+	LastInvoiceAt    time.Time       `json:"last_invoice_at"`
 }
 
 func customerID(c domain.Customer) string {
@@ -247,13 +247,13 @@ type MonthReport struct {
 }
 
 type BusinessReport struct {
-	Currency               string           `json:"currency"`
-	GeneratedAt            time.Time        `json:"generated_at"`
-	OutstandingMinor       int64            `json:"outstanding_minor"`
-	OverdueMinor           int64            `json:"overdue_minor"`
-	CollectedAllTimeMinor  int64            `json:"collected_all_time_minor"`
-	Monthly                []MonthReport    `json:"monthly"`
-	ByPaymentMethod        map[string]int64 `json:"by_payment_method_minor"`
+	Currency              string           `json:"currency"`
+	GeneratedAt           time.Time        `json:"generated_at"`
+	OutstandingMinor      int64            `json:"outstanding_minor"`
+	OverdueMinor          int64            `json:"overdue_minor"`
+	CollectedAllTimeMinor int64            `json:"collected_all_time_minor"`
+	Monthly               []MonthReport    `json:"monthly"`
+	ByPaymentMethod       map[string]int64 `json:"by_payment_method_minor"`
 }
 
 func (s *Service) Report() BusinessReport {
