@@ -111,7 +111,7 @@ func buildTextPDF(lines []string) []byte {
 		stream.WriteString("ET")
 		content:=stream.String()
 		objects=append(objects,fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream",len(content),content))
-		objects=append(objects,fmt.Sprintf("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents %d 0 R >>",5+page*2))
+		objects=append(objects,fmt.Sprintf("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents %d 0 R >>",4+page*2))
 	}
 	var out bytes.Buffer
 	out.WriteString("%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
