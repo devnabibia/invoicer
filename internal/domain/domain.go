@@ -100,7 +100,7 @@ type RecurringInvoice struct {
 	Items []Item `json:"items"`
 	Currency string `json:"currency"`
 	Notes string `json:"notes,omitempty"`
-	IntervalMonths int `json:"interval_months"`
+	Frequency string `json:"frequency"`
 	NextIssueDate string `json:"next_issue_date"`
 	DueInDays int `json:"due_in_days"`
 	Active bool `json:"active"`
