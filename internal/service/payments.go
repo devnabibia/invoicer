@@ -83,6 +83,12 @@ func (s *Service) AssignPayment(paymentID, invoiceID string) (inv domain.Invoice
 		if inv, ok = tx.Invoice(invoiceID); !ok {
 			return ErrNotFound
 		}
+		if !inv.Payable() {
+			return ErrNotPayable
+		}
+		if p.AmountMinor > inv.BalanceMinor() {
+			return fmt.Errorf("%w: payment exceeds outstanding balance", ErrConflict)
+		}
 		s.applyPayment(tx, &inv, p, s.now())
 		return nil
 	})
