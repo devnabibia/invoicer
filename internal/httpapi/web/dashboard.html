@@ -133,6 +133,12 @@ function renderRows(list) {
       box.append(act("Void", function () { return confirm("Void " + i.number + "?") ? api("POST", "/api/invoices/" + i.id + "/void").then(function () { return "Voided"; }) : Promise.resolve(); }));
     }
     var copy = el("button", "Copy link", "small"); copy.onclick = function () { if (!navigator.clipboard || !navigator.clipboard.writeText) { toast("Clipboard access requires HTTPS or localhost."); return; } navigator.clipboard.writeText(i.pay_url).then(function () { toast("Pay link copied"); }).catch(function () { toast("Could not access clipboard. Open the invoice to copy its link."); }); }; box.append(copy);
+    var pdf = el("button", "PDF", "small"); pdf.title = "Download invoice PDF"; pdf.onclick = function () {
+      fetch("/api/invoices/" + encodeURIComponent(i.id) + "/pdf", { headers: { "Authorization": "Bearer " + KEY } })
+        .then(function (r) { if (!r.ok) throw new Error("Could not download invoice PDF"); return r.blob(); })
+        .then(function (blob) { var url = URL.createObjectURL(blob), a = document.createElement("a"); a.href = url; a.download = i.number + ".pdf"; document.body.append(a); a.click(); a.remove(); URL.revokeObjectURL(url); })
+        .catch(function (e) { toast("Error: " + e.message); });
+    }; box.append(pdf);
     acts.append(box);
     tr.append(el("td", i.number), cust, el("td", money(i.total_minor, i.currency)), el("td", money(i.balance_minor, i.currency)), el("td", i.due_date), badge, acts);
     rows.append(tr);
