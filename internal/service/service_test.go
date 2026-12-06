@@ -741,12 +741,11 @@ func TestEverythingSurvivesARestartMidFlow(t *testing.T) {
 	}
 }
 
-
 func TestRecurringInvoicesGenerateOnceAndAdvance(t *testing.T) {
 	e := newEnv(t)
 	schedule, err := e.svc.CreateRecurring(RecurringInput{
-		Customer: domain.Customer{Name: "Jane Wanjiru", Phone: "0712345678"},
-		Items: []domain.Item{{Description: "Monthly support", Quantity: 1, UnitPriceMinor: 100000}},
+		Customer:  domain.Customer{Name: "Jane Wanjiru", Phone: "0712345678"},
+		Items:     []domain.Item{{Description: "Monthly support", Quantity: 1, UnitPriceMinor: 100000}},
 		Frequency: "monthly", StartDate: "2026-12-01", DueInDays: 14,
 	})
 	if err != nil {
@@ -794,8 +793,8 @@ func TestCustomerDirectoryAndBusinessReport(t *testing.T) {
 func TestRecurringScheduleCanBePaused(t *testing.T) {
 	e := newEnv(t)
 	schedule, err := e.svc.CreateRecurring(RecurringInput{
-		Customer: domain.Customer{Name: "Jane Wanjiru", Phone: "0712345678"},
-		Items: []domain.Item{{Description: "Support", Quantity: 1, UnitPriceMinor: 10000}},
+		Customer:  domain.Customer{Name: "Jane Wanjiru", Phone: "0712345678"},
+		Items:     []domain.Item{{Description: "Support", Quantity: 1, UnitPriceMinor: 10000}},
 		Frequency: "weekly", StartDate: "2026-12-01", DueInDays: 7,
 	})
 	if err != nil {
