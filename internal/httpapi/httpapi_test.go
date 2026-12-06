@@ -89,6 +89,9 @@ func newApp(t *testing.T) (*app, *syncBuf) {
 	a.svc = service.New(st, service.Config{
 		BusinessName: "Acme", BaseURL: ts.URL, Loc: eat, ReminderOffsets: []int{-3, 0, 3}, WebhookSecret: secret,
 		ReconcileAfter: 100 * time.Millisecond,
+		// Keep API tests independent of the wall-clock hour. Quiet-hour behavior
+		// is covered by dedicated domain/service tests.
+		QuietStart: 0, QuietEnd: 24,
 	}, payer, map[string]notify.Sender{"sms": a.sms, "email": &rec{}}, log)
 	handler = New(a.svc, Options{APIKey: apiKey, WebhookSecret: secret, Paybill: "174379"}, log).Handler()
 	return a, logs
