@@ -72,6 +72,7 @@
 var KEY = sessionStorage.getItem("key") || "";
 var filter = "", $ = function (id) { return document.getElementById(id); };
 var TABS = [["", "All"], ["unpaid", "Unpaid"], ["overdue", "Overdue"], ["paid", "Paid"], ["void", "Void"]];
+function localDateValue(date) { var y = date.getFullYear(), m = String(date.getMonth() + 1).padStart(2, "0"), d = String(date.getDate()).padStart(2, "0"); return y + "-" + m + "-" + d; }
 
 function toast(t) { var e = $("toast"); e.textContent = t; e.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(function () { e.style.display = "none"; }, 3500); }
 function money(minor, cur) { var w = Math.trunc(minor / 100), c = Math.abs(minor % 100); return (cur || "KES") + " " + w.toLocaleString() + (c ? "." + String(c).padStart(2, "0") : ""); }
@@ -121,12 +122,17 @@ function renderRows(list) {
     if (i.status === "open" || i.status === "partially_paid") {
       box.append(act("Remind", function () { return api("POST", "/api/invoices/" + i.id + "/remind").then(function (r) { return "Queued " + r.queued + " message(s)"; }); }));
       box.append(act("Paid in cash", function () {
-        var v = prompt("Amount received (KES)", i.balance_minor / 100); if (!v) return Promise.resolve();
-        return api("POST", "/api/invoices/" + i.id + "/payments", { amount_minor: Math.round(parseFloat(v) * 100), method: "cash" }).then(function () { return "Payment recorded"; });
+        var v = prompt("Amount received (KES). Outstanding balance: " + (i.balance_minor / 100).toFixed(2), (i.balance_minor / 100).toFixed(2)); if (v === null || !v.trim()) return Promise.resolve();
+        var amount = Number(v);
+        if (!Number.isFinite(amount) || amount <= 0) { toast("Enter a valid amount greater than zero."); return Promise.resolve(); }
+        if (Math.round(amount * 100) > i.balance_minor) { toast("Payment cannot exceed the outstanding balance."); return Promise.resolve(); }
+        var method = prompt("Payment method: enter cash or bank", "cash"); if (method === null) return Promise.resolve();
+        method = method.trim().toLowerCase(); if (method !== "cash" && method !== "bank") { toast("Payment method must be cash or bank."); return Promise.resolve(); }
+        return api("POST", "/api/invoices/" + i.id + "/payments", { amount_minor: Math.round(amount * 100), method: method }).then(function () { return "Payment recorded"; });
       }));
       box.append(act("Void", function () { return confirm("Void " + i.number + "?") ? api("POST", "/api/invoices/" + i.id + "/void").then(function () { return "Voided"; }) : Promise.resolve(); }));
     }
-    var copy = el("button", "Copy link", "small"); copy.onclick = function () { navigator.clipboard.writeText(i.pay_url).then(function () { toast("Pay link copied"); }); }; box.append(copy);
+    var copy = el("button", "Copy link", "small"); copy.onclick = function () { if (!navigator.clipboard || !navigator.clipboard.writeText) { toast("Clipboard access requires HTTPS or localhost."); return; } navigator.clipboard.writeText(i.pay_url).then(function () { toast("Pay link copied"); }).catch(function () { toast("Could not access clipboard. Open the invoice to copy its link."); }); }; box.append(copy);
     acts.append(box);
     tr.append(el("td", i.number), cust, el("td", money(i.total_minor, i.currency)), el("td", money(i.balance_minor, i.currency)), el("td", i.due_date), badge, acts);
     rows.append(tr);
@@ -160,7 +166,7 @@ function refresh() {
 $("keyBtn").onclick = askKey;
 $("q").oninput = function () { clearTimeout($("q").t); $("q").t = setTimeout(loadInvoices, 250); };
 $("newBtn").onclick = function () {
-  var d = new Date(); d.setDate(d.getDate() + 14); $("f_due").value = d.toISOString().slice(0, 10);
+  var d = new Date(); d.setDate(d.getDate() + 14); $("f_due").value = localDateValue(d);
   $("f_err").textContent = ""; $("dlg").showModal();
 };
 $("cancelBtn").onclick = function () { $("dlg").close(); };
@@ -171,9 +177,10 @@ $("form").onsubmit = function (ev) {
     items: [{ description: $("f_desc").value, quantity: parseInt($("f_qty").value, 10), unit_price_minor: Math.round(parseFloat($("f_price").value) * 100) }],
     due_date: $("f_due").value, notes: $("f_notes").value
   };
+  var save = $("saveBtn"); save.disabled = true; save.textContent = "Creating…";
   api("POST", "/api/invoices", body, { "Idempotency-Key": crypto.randomUUID() }).then(function (inv) {
-    $("dlg").close(); $("form").reset(); toast("Created " + inv.number + ". Pay link: " + inv.pay_url); refresh();
-  }).catch(function (e) { $("f_err").textContent = e.message; });
+    $("dlg").close(); $("form").reset(); toast("Created " + inv.number + "."); refresh();
+  }).catch(function (e) { $("f_err").textContent = e.message; }).finally(function () { save.disabled = false; save.textContent = "Create & schedule reminders"; });
 };
 
 renderTabs(); refresh(); setInterval(function () { if (KEY && !$("dlg").open) refresh(); }, 5000);
