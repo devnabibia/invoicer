@@ -379,38 +379,64 @@ func (s *Server) report(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) customers(w http.ResponseWriter, r *http.Request) {
 	list := s.svc.Customers(r.URL.Query().Get("q"))
-	if list == nil { list = []service.CustomerSummary{} }
+	if list == nil {
+		list = []service.CustomerSummary{}
+	}
 	writeJSON(w, http.StatusOK, list)
 }
 
 func (s *Server) customerDetail(w http.ResponseWriter, r *http.Request) {
 	customer, invoices, err := s.svc.CustomerInvoices(r.PathValue("id"))
-	if err != nil { s.fail(w, r, err); return }
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	views := make([]invoiceView, 0, len(invoices))
-	for _, inv := range invoices { views = append(views, s.view(inv, false)) }
-	writeJSON(w, http.StatusOK, map[string]any{"customer":customer, "invoices":views})
+	for _, inv := range invoices {
+		views = append(views, s.view(inv, false))
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"customer": customer, "invoices": views})
 }
 
 func (s *Server) listRecurring(w http.ResponseWriter, r *http.Request) {
 	list := s.svc.ListRecurring()
-	if list == nil { list = []domain.RecurringInvoice{} }
+	if list == nil {
+		list = []domain.RecurringInvoice{}
+	}
 	writeJSON(w, http.StatusOK, list)
 }
 
 func (s *Server) createRecurring(w http.ResponseWriter, r *http.Request) {
 	var in service.RecurringInput
-	if err := decode(w, r, &in); err != nil { s.fail(w, r, err); return }
+	if err := decode(w, r, &in); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	v, err := s.svc.CreateRecurring(in)
-	if err != nil { s.fail(w, r, err); return }
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	writeJSON(w, http.StatusCreated, v)
 }
 
 func (s *Server) updateRecurring(w http.ResponseWriter, r *http.Request) {
-	var in struct { Active *bool `json:"active"` }
-	if err := decode(w, r, &in); err != nil { s.fail(w, r, err); return }
-	if in.Active == nil { s.fail(w, r, errors.Join(domain.ErrValidation, errors.New("active is required"))); return }
+	var in struct {
+		Active *bool `json:"active"`
+	}
+	if err := decode(w, r, &in); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if in.Active == nil {
+		s.fail(w, r, errors.Join(domain.ErrValidation, errors.New("active is required")))
+		return
+	}
 	v, err := s.svc.SetRecurringActive(r.PathValue("id"), *in.Active)
-	if err != nil { s.fail(w, r, err); return }
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, v)
 }
 
