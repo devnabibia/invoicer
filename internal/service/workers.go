@@ -34,6 +34,7 @@ func (s *Service) Run(ctx context.Context) {
 		}()
 	}
 	loop(30*time.Second, s.SchedulerTick)
+	loop(time.Minute, func(context.Context) { s.RecurringTick() })
 	loop(2*time.Second, s.DispatchTick)
 	loop(30*time.Second, s.ReconcileTick)
 	wg.Wait()
