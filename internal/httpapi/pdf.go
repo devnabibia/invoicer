@@ -78,7 +78,7 @@ func wrapPDF(s string, width int) []string {
 func pdfEscape(s string) string {
 	var b strings.Builder
 	for _, r := range s {
-		if r > 255 || (r < 32 && r != '\t') || !unicode.IsPrint(r) { r = '?' }
+		if r > 126 || (r < 32 && r != '\t') || !unicode.IsPrint(r) { r = '?' }
 		switch r {
 		case '(', ')', '\\': b.WriteByte('\\'); b.WriteRune(r)
 		default: b.WriteRune(r)
@@ -94,7 +94,7 @@ func buildTextPDF(lines []string) []byte {
 	objects := make([]string, 0, 3+pages*2)
 	objects = append(objects, "<< /Type /Catalog /Pages 2 0 R >>")
 	kids := make([]string, pages)
-	for i:=0;i<pages;i++ { kids[i]=fmt.Sprintf("%d 0 R", 4+i*2) }
+	for i:=0;i<pages;i++ { kids[i]=fmt.Sprintf("%d 0 R", 5+i*2) }
 	objects = append(objects, "<< /Type /Pages /Kids ["+strings.Join(kids," ")+"] /Count "+strconv.Itoa(pages)+" >>")
 	objects = append(objects, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")
 	for page:=0;page<pages;page++ {
