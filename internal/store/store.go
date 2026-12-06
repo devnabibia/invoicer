@@ -39,6 +39,8 @@ type Reader interface {
 	Notification(id string) (domain.Notification, bool)
 	NotificationByDedupKey(key string) (domain.Notification, bool)
 	Notifications() []domain.Notification
+	RecurringInvoices() []domain.RecurringInvoice
+	RecurringInvoice(id string) (domain.RecurringInvoice, bool)
 }
 
 type Store struct {
@@ -54,6 +56,7 @@ type Store struct {
 	payments  map[string]domain.Payment
 	attempts  map[string]domain.Attempt
 	notifs    map[string]domain.Notification
+	recurring map[string]domain.RecurringInvoice
 	invSeq    int64
 
 	byNumber, byToken, byIdem, payRef, attemptByCheckout, notifByDedup map[string]string
@@ -77,6 +80,7 @@ type snapshot struct {
 	Payments  []domain.Payment      `json:"payments"`
 	Attempts  []domain.Attempt      `json:"attempts"`
 	Notifs    []domain.Notification `json:"notifications"`
+	Recurring []domain.RecurringInvoice `json:"recurring_invoices,omitempty"`
 }
 
 const (
@@ -96,7 +100,7 @@ func Open(dir string) (*Store, error) {
 		dir:      dir,
 		invoices: map[string]domain.Invoice{}, reminders: map[string]domain.Reminder{},
 		payments: map[string]domain.Payment{}, attempts: map[string]domain.Attempt{},
-		notifs:   map[string]domain.Notification{},
+		notifs:   map[string]domain.Notification{}, recurring: map[string]domain.RecurringInvoice{},
 		byNumber: map[string]string{}, byToken: map[string]string{}, byIdem: map[string]string{},
 		payRef: map[string]string{}, attemptByCheckout: map[string]string{}, notifByDedup: map[string]string{},
 	}
@@ -147,6 +151,7 @@ func (s *Store) loadSnapshot() error {
 	for _, v := range snap.Notifs {
 		s.putNotif(v)
 	}
+	for _, v := range snap.Recurring { s.recurring[v.ID] = v }
 	return nil
 }
 
@@ -221,6 +226,10 @@ func (s *Store) applyOp(o op) error {
 			return err
 		}
 		s.putAttempt(v)
+	case "recurring":
+		var v domain.RecurringInvoice
+		if err := json.Unmarshal(o.V, &v); err != nil { return err }
+		s.recurring[v.ID] = v
 	case "notif":
 		var v domain.Notification
 		if err := json.Unmarshal(o.V, &v); err != nil {
@@ -277,13 +286,14 @@ func (s *Store) putNotif(v domain.Notification) {
 // Tx is a read-your-writes transaction. Nothing becomes visible to other
 // goroutines, or durable, until Update's callback returns nil and the journal
 // write succeeds.
-type Tx struct {
+	type Tx struct {
 	s         *Store
 	invoices  map[string]domain.Invoice
 	reminders map[string]domain.Reminder
 	payments  map[string]domain.Payment
 	attempts  map[string]domain.Attempt
 	notifs    map[string]domain.Notification
+	recurring map[string]domain.RecurringInvoice
 	invSeq    int64
 	seqUsed   bool
 }
@@ -292,7 +302,7 @@ func (s *Store) newTx() *Tx {
 	return &Tx{
 		s: s, invoices: map[string]domain.Invoice{}, reminders: map[string]domain.Reminder{},
 		payments: map[string]domain.Payment{}, attempts: map[string]domain.Attempt{},
-		notifs: map[string]domain.Notification{}, invSeq: s.invSeq,
+		notifs: map[string]domain.Notification{}, recurring: map[string]domain.RecurringInvoice{}, invSeq: s.invSeq,
 	}
 }
 
@@ -345,6 +355,7 @@ func (s *Store) commit(tx *Tx) error {
 		func() error { return marshalOps("payment", tx.payments, &ops) },
 		func() error { return marshalOps("attempt", tx.attempts, &ops) },
 		func() error { return marshalOps("notif", tx.notifs, &ops) },
+		func() error { return marshalOps("recurring", tx.recurring, &ops) },
 	} {
 		if err := step(); err != nil {
 			return err
@@ -391,6 +402,7 @@ func (s *Store) commit(tx *Tx) error {
 	for _, v := range tx.notifs {
 		s.putNotif(v)
 	}
+	for k, v := range tx.recurring { s.recurring[k] = v }
 	if tx.seqUsed {
 		s.invSeq = tx.invSeq
 	}
@@ -420,6 +432,7 @@ func (s *Store) Compact() error {
 	for _, v := range s.notifs {
 		snap.Notifs = append(snap.Notifs, v)
 	}
+	for _, v := range s.recurring { snap.Recurring = append(snap.Recurring, v) }
 	b, err := json.Marshal(snap)
 	if err != nil {
 		return err
@@ -487,6 +500,7 @@ func (t *Tx) PutReminder(v domain.Reminder)         { t.reminders[v.ID] = v }
 func (t *Tx) PutPayment(v domain.Payment)           { t.payments[v.ID] = v }
 func (t *Tx) PutAttempt(v domain.Attempt)           { t.attempts[v.ID] = v }
 func (t *Tx) PutNotification(v domain.Notification) { t.notifs[v.ID] = v }
+func (t *Tx) PutRecurringInvoice(v domain.RecurringInvoice) { t.recurring[v.ID] = v }
 
 // NextInvoiceNumber returns INV-0001, INV-0002 ... Gap-free unless a transaction aborts.
 func (t *Tx) NextInvoiceNumber() string {
@@ -554,6 +568,8 @@ func (t *Tx) Reminders() []domain.Reminder         { return merged(t.s.reminders
 func (t *Tx) Payments() []domain.Payment           { return merged(t.s.payments, t.payments) }
 func (t *Tx) Attempts() []domain.Attempt           { return merged(t.s.attempts, t.attempts) }
 func (t *Tx) Notifications() []domain.Notification { return merged(t.s.notifs, t.notifs) }
+func (t *Tx) RecurringInvoices() []domain.RecurringInvoice { return merged(t.s.recurring, t.recurring) }
+func (t *Tx) RecurringInvoice(id string) (domain.RecurringInvoice, bool) { if v, ok := t.recurring[id]; ok { return v, true }; v, ok := t.s.recurring[id]; return v, ok }
 
 func (t *Tx) Payment(id string) (domain.Payment, bool) {
 	if v, ok := t.payments[id]; ok {
