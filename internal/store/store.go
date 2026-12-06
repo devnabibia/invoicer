@@ -73,13 +73,13 @@ type record struct {
 }
 
 type snapshot struct {
-	Seq       int64                 `json:"seq"`
-	InvSeq    int64                 `json:"inv_seq"`
-	Invoices  []domain.Invoice      `json:"invoices"`
-	Reminders []domain.Reminder     `json:"reminders"`
-	Payments  []domain.Payment      `json:"payments"`
-	Attempts  []domain.Attempt      `json:"attempts"`
-	Notifs    []domain.Notification `json:"notifications"`
+	Seq       int64                     `json:"seq"`
+	InvSeq    int64                     `json:"inv_seq"`
+	Invoices  []domain.Invoice          `json:"invoices"`
+	Reminders []domain.Reminder         `json:"reminders"`
+	Payments  []domain.Payment          `json:"payments"`
+	Attempts  []domain.Attempt          `json:"attempts"`
+	Notifs    []domain.Notification     `json:"notifications"`
 	Recurring []domain.RecurringInvoice `json:"recurring_invoices,omitempty"`
 }
 
