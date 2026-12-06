@@ -93,6 +93,21 @@ const (
 	MethodBank     = "bank"
 )
 
+// RecurringInvoice stores a durable invoice template and its next generation time.
+type RecurringInvoice struct {
+	ID string `json:"id"`
+	Customer Customer `json:"customer"`
+	Items []Item `json:"items"`
+	Currency string `json:"currency"`
+	Notes string `json:"notes,omitempty"`
+	IntervalMonths int `json:"interval_months"`
+	NextIssueDate string `json:"next_issue_date"`
+	DueInDays int `json:"due_in_days"`
+	Active bool `json:"active"`
+	CreatedAt time.Time `json:"created_at"`
+	LastCreatedInvoiceID string `json:"last_created_invoice_id,omitempty"`
+}
+
 type Payment struct {
 	ID          string    `json:"id"`
 	InvoiceID   string    `json:"invoice_id"` // empty = received but not yet matched to an invoice
