@@ -89,6 +89,9 @@ func newApp(t *testing.T) (*app, *syncBuf) {
 	a.svc = service.New(st, service.Config{
 		BusinessName: "Acme", BaseURL: ts.URL, Loc: eat, ReminderOffsets: []int{-3, 0, 3}, WebhookSecret: secret,
 		ReconcileAfter: 100 * time.Millisecond,
+		// Disable quiet hours in HTTP tests so notification delivery is independent
+		// of wall-clock time. Quiet-hour behavior has dedicated tests.
+		QuietStart: 24, QuietEnd: 0,
 	}, payer, map[string]notify.Sender{"sms": a.sms, "email": &rec{}}, log)
 	handler = New(a.svc, Options{APIKey: apiKey, WebhookSecret: secret, Paybill: "174379"}, log).Handler()
 	return a, logs
@@ -158,6 +161,39 @@ func waitFor(t *testing.T, what string, cond func() bool) {
 func token(inv map[string]any) string { return fmt.Sprint(inv["token"]) }
 
 // ---------- tests ----------
+
+func TestInvoicePDFDownloadRequiresAPIKey(t *testing.T) {
+	a, _ := newApp(t)
+	inv := a.createInvoice("0712345678")
+	id := fmt.Sprint(inv["id"])
+
+	unauth, err := http.Get(a.url + "/api/invoices/" + id + "/pdf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if unauth.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated PDF request: %d", unauth.StatusCode)
+	}
+	unauth.Body.Close()
+
+	req, _ := http.NewRequest(http.MethodGet, a.url+"/api/invoices/"+id+"/pdf", nil)
+	req.Header.Set("Authorization", "Bearer "+apiKey)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.StatusCode != http.StatusOK || resp.Header.Get("Content-Type") != "application/pdf" {
+		t.Fatalf("unexpected PDF response: %d %q", resp.StatusCode, resp.Header.Get("Content-Type"))
+	}
+	if !bytes.HasPrefix(body, []byte("%PDF-1.4")) || !bytes.Contains(body, []byte("INV-0001")) || !bytes.Contains(body, []byte("BALANCE DUE")) {
+		t.Fatalf("PDF output is missing expected invoice content")
+	}
+}
 
 func TestAPIRequiresKey(t *testing.T) {
 	a, _ := newApp(t)
@@ -288,6 +324,9 @@ func TestWebhookSecurity(t *testing.T) {
 	if code, _, _ := a.do("POST", "/hooks/stk/"+secret, strings.Repeat("x", 100<<10)); code != 400 && code != 413 {
 		t.Errorf("oversized body: %d", code)
 	}
+	if code, _, _ := a.do("POST", "/hooks/stk/"+secret, strings.Repeat("x", (1<<20)+1)); code != 400 && code != 413 {
+		t.Errorf("webhook body above 1 MiB must be rejected: %d", code)
+	}
 }
 
 func TestPaybillFlowAndUnmatchedPayments(t *testing.T) {
@@ -385,6 +424,9 @@ func TestManualPaymentVoidAndRemindOverHTTP(t *testing.T) {
 	if code != 200 || got["status"] != "partially_paid" {
 		t.Fatalf("%d %+v", code, got)
 	}
+	if code, out, _ := a.do("POST", "/api/invoices/"+id+"/payments", map[string]any{"amount_minor": 700001, "method": "cash"}); code != 409 || out["error"] == nil {
+		t.Fatalf("manual overpayment must be rejected: %d %+v", code, out)
+	}
 	if code, _, _ := a.do("POST", "/api/invoices/"+id+"/payments", map[string]any{"amount_minor": 100, "method": "mpesa_stk"}); code != 400 {
 		t.Fatalf("clients must not fake M-Pesa payments: %d", code)
 	}
@@ -401,6 +443,9 @@ func TestManualPaymentVoidAndRemindOverHTTP(t *testing.T) {
 	}
 	if code, _, _ := a.do("POST", "/api/invoices/"+fmt.Sprint(other["id"])+"/remind", nil); code != 409 {
 		t.Fatalf("no reminders for void invoices: %d", code)
+	}
+	if code, out, _ := a.do("POST", "/api/invoices/"+fmt.Sprint(other["id"])+"/payments", map[string]any{"amount_minor": 100, "method": "cash"}); code != 409 || out["error"] == nil {
+		t.Fatalf("manual payment on void invoice must be rejected: %d %+v", code, out)
 	}
 }
 
@@ -452,5 +497,47 @@ func TestDashboardIsServed(t *testing.T) {
 	code, _, page := a.do("GET", "/", nil)
 	if code != 200 || !strings.Contains(page, "Invoicer") || !strings.Contains(page, "/api/invoices") {
 		t.Fatalf("%d", code)
+	}
+}
+
+func TestCustomerRecurringAndReportEndpoints(t *testing.T) {
+	a, _ := newApp(t)
+	a.createInvoice("0712345678")
+
+	code, _, raw := a.do(http.MethodGet, "/api/customers?q=jane", nil)
+	if code != http.StatusOK {
+		t.Fatalf("customers endpoint: %d %s", code, raw)
+	}
+	var customers []service.CustomerSummary
+	if err := json.Unmarshal([]byte(raw), &customers); err != nil || len(customers) != 1 {
+		t.Fatalf("customer directory response: %s err=%v", raw, err)
+	}
+	code, _, raw = a.do(http.MethodGet, "/api/customers/"+customers[0].ID, nil)
+	if code != http.StatusOK || !strings.Contains(raw, "INV-0001") {
+		t.Fatalf("customer detail endpoint: %d %s", code, raw)
+	}
+
+	start := time.Now().In(eat).AddDate(0, 0, 2).Format("2006-01-02")
+	code, schedule, raw := a.do(http.MethodPost, "/api/recurring", map[string]any{
+		"customer":  map[string]any{"name": "Jane Wanjiru", "phone": "0712345678"},
+		"items":     []map[string]any{{"description": "Monthly support", "quantity": 1, "unit_price_minor": 100000}},
+		"frequency": "monthly", "start_date": start, "due_in_days": 14,
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("create recurring schedule: %d %s", code, raw)
+	}
+	id := fmt.Sprint(schedule["id"])
+	code, updated, raw := a.do(http.MethodPatch, "/api/recurring/"+id, map[string]any{"active": false})
+	if code != http.StatusOK || updated["active"] != false {
+		t.Fatalf("pause recurring schedule: %d %s", code, raw)
+	}
+
+	code, report, raw := a.do(http.MethodGet, "/api/reports", nil)
+	if code != http.StatusOK {
+		t.Fatalf("business report endpoint: %d %s", code, raw)
+	}
+	months, ok := report["monthly"].([]any)
+	if !ok || len(months) != 12 {
+		t.Fatalf("report should contain 12 months: %s", raw)
 	}
 }

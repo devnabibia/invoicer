@@ -55,8 +55,13 @@ The response includes `pay_url`: send that to your customer (reminders do this a
 | `POST /api/invoices` | create (send `Idempotency-Key` so retries never duplicate) |
 | `GET /api/invoices?status=unpaid\|overdue\|paid\|void&q=` | list / search |
 | `GET /api/invoices/{id}` | detail with payments |
+| `GET /api/invoices/{id}/pdf` | download a printable PDF invoice (API key required) |
 | `POST /api/invoices/{id}/remind` · `/void` · `/payments` | nudge now · cancel · record cash/bank payment |
 | `GET /api/stats` | outstanding, overdue, collected this month |
+| `GET /api/reports` | 12-month invoiced/collected trend, outstanding, overdue and payment-method totals |
+| `GET /api/customers?q=` · `GET /api/customers/{id}` | searchable customer directory, balances and invoice history |
+| `GET /api/recurring` · `POST /api/recurring` | list or create weekly, monthly and yearly invoice schedules |
+| `PATCH /api/recurring/{id}` | pause or resume a recurring schedule (`{"active":false}`) |
 | `GET /api/notifications?status=failed` · `POST .../{id}/retry` | undelivered messages |
 | `GET /api/payments/unmatched` · `POST /api/payments/{id}/assign` | money that arrived with a mistyped account number |
 
@@ -129,7 +134,7 @@ the pay page is HTML-escaped and sends `Referrer-Policy: no-referrer`, and unkno
 ## Tests
 
 ```powershell
-go test ./...        # 54 tests
+go test ./...
 go test -race ./...  # with the race detector (needs a C compiler on Windows)
 ```
 
@@ -144,7 +149,8 @@ They cover the store (including crash recovery), the M-Pesa client against the s
 * Delivery is **at-least-once**: if the server dies after the SMS provider accepted a message but before it was recorded, that message may be sent twice.
 * KES only for M-Pesa. Stripe/cards are not built in. (The payment code is isolated behind the `Payer` interface for that.)
 * No multi-user accounts: one API key protects the admin side.
-* No late fees or recurring invoices yet. The dashboard was syntax-checked but I could not drive it in a real browser.
+* Customer records are currently derived from invoice billing details. Editing a customer contact does not rewrite historical invoices; a dedicated customer master record is a future migration.
+* Recurring schedules generate invoices automatically while the server is running. Missed dates are caught up in bounded batches; generated invoices are idempotent across restarts. The dashboard was syntax-checked but I could not drive it in a real browser.
 
 ## Layout
 

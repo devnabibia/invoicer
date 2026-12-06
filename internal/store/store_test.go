@@ -35,6 +35,7 @@ func TestPersistenceAcrossReopen(t *testing.T) {
 		tx.PutPayment(domain.Payment{ID: "p1", InvoiceID: "a", Method: "mpesa_stk", Reference: "RCPT1"})
 		tx.PutAttempt(domain.Attempt{ID: "at1", CheckoutRequestID: "ws_CO_1"})
 		tx.PutNotification(domain.Notification{ID: "n1", DedupKey: "dk1"})
+		tx.PutRecurringInvoice(domain.RecurringInvoice{ID: "rec1", Frequency: "monthly", NextIssueDate: "2026-12-01", Active: true})
 		return nil
 	})
 	s.Close()
@@ -59,6 +60,9 @@ func TestPersistenceAcrossReopen(t *testing.T) {
 		}
 		if _, ok := r.NotificationByDedupKey("dk1"); !ok {
 			t.Error("dedup index lost")
+		}
+		if v, ok := r.RecurringInvoice("rec1"); !ok || v.Frequency != "monthly" || v.NextIssueDate != "2026-12-01" {
+			t.Errorf("recurring schedule lost on reopen: %+v", v)
 		}
 		return nil
 	})

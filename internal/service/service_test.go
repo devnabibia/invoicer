@@ -496,6 +496,9 @@ func TestSTKFailureLeavesInvoiceOpenAndAllowsRetry(t *testing.T) {
 	if pv.Attempt.Status != domain.AttemptFailed || pv.Attempt.ResultDesc != "Request cancelled by user" || pv.Invoice.Status != domain.StatusOpen {
 		t.Fatalf("%+v", pv)
 	}
+	// Give the next attempt a later timestamp so latest-attempt selection is
+	// deterministic even though the store iterates attempts from a map.
+	e.advance(time.Second)
 	if _, err := e.svc.InitiateSTK(ctx(), inv.Token, "0712345678"); err != nil {
 		t.Fatalf("customer must be able to try again: %v", err)
 	}
@@ -735,5 +738,73 @@ func TestEverythingSurvivesARestartMidFlow(t *testing.T) {
 	}
 	if got, _ := s2.GetInvoice(inv.ID); got.Status != domain.StatusPaid {
 		t.Fatalf("callback after restart must still be matched: %+v", got)
+	}
+}
+
+func TestRecurringInvoicesGenerateOnceAndAdvance(t *testing.T) {
+	e := newEnv(t)
+	schedule, err := e.svc.CreateRecurring(RecurringInput{
+		Customer:  domain.Customer{Name: "Jane Wanjiru", Phone: "0712345678"},
+		Items:     []domain.Item{{Description: "Monthly support", Quantity: 1, UnitPriceMinor: 100000}},
+		Frequency: "monthly", StartDate: "2026-12-01", DueInDays: 14,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.svc.RecurringTick()
+	e.svc.RecurringTick()
+
+	invoices := e.svc.ListInvoices(InvoiceFilter{})
+	if len(invoices) != 1 {
+		t.Fatalf("recurring schedule generated %d invoices, want exactly one", len(invoices))
+	}
+	if invoices[0].DueDate != "2026-12-15" {
+		t.Fatalf("due date = %s, want 2026-12-15", invoices[0].DueDate)
+	}
+	schedules := e.svc.ListRecurring()
+	if len(schedules) != 1 || schedules[0].ID != schedule.ID || schedules[0].NextIssueDate != "2027-01-01" {
+		t.Fatalf("schedule did not advance: %+v", schedules)
+	}
+}
+
+func TestCustomerDirectoryAndBusinessReport(t *testing.T) {
+	e := newEnv(t)
+	inv := e.invoice()
+	if _, err := e.svc.RecordManualPayment(inv.ID, 250000, domain.MethodCash, "CASH-1"); err != nil {
+		t.Fatal(err)
+	}
+	customers := e.svc.Customers("jane")
+	if len(customers) != 1 || customers[0].InvoiceCount != 1 || customers[0].PaidMinor != 250000 {
+		t.Fatalf("unexpected customer directory result: %+v", customers)
+	}
+	customer, invoices, err := e.svc.CustomerInvoices(customers[0].ID)
+	if err != nil || customer.ID != customers[0].ID || len(invoices) != 1 {
+		t.Fatalf("customer detail = %+v, %d invoices, err=%v", customer, len(invoices), err)
+	}
+	report := e.svc.Report()
+	if report.OutstandingMinor != 750000 || report.CollectedAllTimeMinor != 250000 || report.ByPaymentMethod[domain.MethodCash] != 250000 {
+		t.Fatalf("unexpected report totals: %+v", report)
+	}
+	if len(report.Monthly) != 12 || report.Monthly[11].Month != "2026-12" || report.Monthly[11].CollectedMinor != 250000 {
+		t.Fatalf("unexpected monthly report: %+v", report.Monthly)
+	}
+}
+
+func TestRecurringScheduleCanBePaused(t *testing.T) {
+	e := newEnv(t)
+	schedule, err := e.svc.CreateRecurring(RecurringInput{
+		Customer:  domain.Customer{Name: "Jane Wanjiru", Phone: "0712345678"},
+		Items:     []domain.Item{{Description: "Support", Quantity: 1, UnitPriceMinor: 10000}},
+		Frequency: "weekly", StartDate: "2026-12-01", DueInDays: 7,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.SetRecurringActive(schedule.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	e.svc.RecurringTick()
+	if got := len(e.svc.ListInvoices(InvoiceFilter{})); got != 0 {
+		t.Fatalf("paused schedule generated %d invoices", got)
 	}
 }
