@@ -51,7 +51,34 @@
 
   <h2>Needs attention</h2>
   <div class="card" id="attention"><span class="muted">Nothing needs attention.</span></div>
+
+  <h2>Customers</h2>
+  <div class="toolbar"><input id="customerQ" type="search" placeholder="Search customers…" style="flex:1;min-width:180px"></div>
+  <div class="card wrap"><table><thead><tr><th>Customer</th><th>Invoices</th><th>Outstanding</th><th>Paid</th><th>Last invoice</th></tr></thead><tbody id="customerRows"></tbody></table><p id="customerEmpty" class="muted" style="display:none">No customers found.</p></div>
+  <div id="customerDetail" class="card" style="display:none;margin-top:10px"></div>
+
+  <h2>Recurring invoices</h2>
+  <div class="toolbar"><button id="recurringBtn" class="primary">+ New recurring schedule</button></div>
+  <div class="card wrap"><table><thead><tr><th>Customer</th><th>Frequency</th><th>Next invoice</th><th>Due in</th><th>Status</th><th></th></tr></thead><tbody id="recurringRows"></tbody></table><p id="recurringEmpty" class="muted" style="display:none">No recurring schedules yet.</p></div>
+
+  <h2>Business reports · last 12 months</h2>
+  <div class="stats" id="reportStats"></div>
+  <div class="card wrap"><table><thead><tr><th>Month</th><th>Invoices issued</th><th>Invoiced</th><th>Collected</th></tr></thead><tbody id="reportRows"></tbody></table>
+  <p class="muted" id="paymentMethods"></p></div>
 </main>
+
+<dialog id="recurringDlg"><form method="dialog" id="recurringForm">
+  <b>Create recurring invoice</b>
+  <label>Customer name</label><input id="r_name" required maxlength="100">
+  <div class="grid2"><div><label>Phone</label><input id="r_phone" placeholder="0712 345 678"></div><div><label>Email</label><input id="r_email" type="email"></div></div>
+  <label>Description</label><input id="r_desc" required maxlength="200">
+  <div class="grid2"><div><label>Quantity</label><input id="r_qty" type="number" min="1" value="1" required></div><div><label>Unit price (KES)</label><input id="r_price" type="number" min="1" required></div></div>
+  <div class="grid2"><div><label>Frequency</label><select id="r_frequency"><option value="weekly">Weekly</option><option value="monthly" selected>Monthly</option><option value="yearly">Yearly</option></select></div><div><label>Days until due</label><input id="r_due" type="number" min="0" max="90" value="14"></div></div>
+  <label>First invoice date</label><input id="r_start" type="date" required>
+  <label>Notes (optional)</label><textarea id="r_notes" rows="2"></textarea>
+  <p class="err" id="r_err"></p>
+  <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" id="r_cancel">Cancel</button><button class="primary" id="r_save">Save schedule</button></div>
+</form></dialog>
 
 <dialog id="dlg"><form method="dialog" id="form">
   <b>New invoice</b>
