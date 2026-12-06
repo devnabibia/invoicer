@@ -106,7 +106,9 @@ type RecurringInvoice struct {
 	Active               bool      `json:"active"`
 	CreatedAt            time.Time `json:"created_at"`
 	LastCreatedInvoiceID string    `json:"last_created_invoice_id,omitempty"`
-}type Payment struct {
+}
+
+type Payment struct {
 	ID          string    `json:"id"`
 	InvoiceID   string    `json:"invoice_id"` // empty = received but not yet matched to an invoice
 	AmountMinor int64     `json:"amount_minor"`
