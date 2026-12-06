@@ -188,14 +188,76 @@ function renderAttention(failed, unmatched) {
   });
 }
 
+function loadCustomers() {
+  return api("GET", "/api/customers?q=" + encodeURIComponent($("customerQ").value)).then(function (list) {
+    var rows = $("customerRows"); rows.replaceChildren(); $("customerEmpty").style.display = list.length ? "none" : "block";
+    list.forEach(function (v) {
+      var tr = el("tr"), name = el("td"), link = el("button", v.customer.name, "small");
+      link.onclick = function () { api("GET", "/api/customers/" + encodeURIComponent(v.id)).then(function (detail) {
+        var box = $("customerDetail"); box.style.display = "block"; box.replaceChildren();
+        box.append(el("b", detail.customer.customer.name), el("p", (detail.customer.customer.phone || "-") + " · " + (detail.customer.customer.email || "-"), "muted"));
+        box.append(el("p", detail.customer.invoice_count + " invoices · Outstanding " + money(detail.customer.outstanding_minor) + " · Paid " + money(detail.customer.paid_minor)));
+        var table = document.createElement("table"), head = document.createElement("tr");
+        ["Invoice","Date","Due","Total","Balance","Status"].forEach(function (x) { head.append(el("th",x)); }); table.append(head);
+        detail.invoices.forEach(function (inv) { var row=document.createElement("tr"); [inv.number,inv.issue_date,inv.due_date,money(inv.total_minor,inv.currency),money(inv.balance_minor,inv.currency),inv.status].forEach(function(x){row.append(el("td",String(x)));}); table.append(row); });
+        box.append(table);
+      }).catch(function(e){toast("Error: "+e.message);}); };
+      name.append(link, el("div", v.customer.phone || v.customer.email || "", "muted"));
+      tr.append(name,el("td",String(v.invoice_count)),el("td",money(v.outstanding_minor)),el("td",money(v.paid_minor)),el("td",new Date(v.last_invoice_at).toLocaleDateString()));
+      rows.append(tr);
+    });
+  });
+}
+
+function loadRecurring() {
+  return api("GET","/api/recurring").then(function(list){
+    var rows=$("recurringRows"); rows.replaceChildren(); $("recurringEmpty").style.display=list.length?"none":"block";
+    list.forEach(function(v){
+      var tr=document.createElement("tr"), action=el("td");
+      tr.append(el("td",v.customer.name),el("td",v.frequency),el("td",v.next_issue_date),el("td",String(v.due_in_days)+" days"),el("td",v.active?"Active":"Paused"));
+      var b=el("button",v.active?"Pause":"Resume","small"); b.onclick=function(){api("PATCH","/api/recurring/"+encodeURIComponent(v.id),{active:!v.active}).then(function(){toast(v.active?"Schedule paused":"Schedule resumed");refresh();}).catch(function(e){toast("Error: "+e.message);});};
+      action.append(b); tr.append(action); rows.append(tr);
+    });
+  });
+}
+
+function loadReport() {
+  return api("GET","/api/reports").then(function(r){
+    $("reportStats").replaceChildren(
+      stat("Collected all time",money(r.collected_all_time_minor,r.currency)),
+      stat("Outstanding",money(r.outstanding_minor,r.currency)),
+      stat("Overdue",money(r.overdue_minor,r.currency),r.overdue_minor>0));
+    var rows=$("reportRows"); rows.replaceChildren();
+    r.monthly.forEach(function(m){var tr=document.createElement("tr");tr.append(el("td",m.month),el("td",String(m.invoice_count)),el("td",money(m.invoiced_minor,r.currency)),el("td",money(m.collected_minor,r.currency)));rows.append(tr);});
+    var methods=Object.keys(r.by_payment_method_minor||{}).sort().map(function(k){return k.replace("_"," ")+": "+money(r.by_payment_method_minor[k],r.currency);});
+    $("paymentMethods").textContent="Collections by payment method · "+(methods.join(" · ")||"No payments recorded");
+  });
+}
+
 function loadInvoices() { return api("GET", "/api/invoices?status=" + encodeURIComponent(filter) + "&q=" + encodeURIComponent($("q").value)).then(renderRows); }
 
 function refresh() {
   if (!KEY) return askKey();
-  Promise.all([api("GET", "/api/stats"), loadInvoices(), api("GET", "/api/notifications?status=failed"), api("GET", "/api/payments/unmatched")])
-    .then(function (r) { renderStats(r[0]); renderAttention(r[2], r[3]); }).catch(function () {});
+  Promise.all([api("GET", "/api/stats"), loadInvoices(), api("GET", "/api/notifications?status=failed"), api("GET", "/api/payments/unmatched"), loadCustomers(), loadRecurring(), loadReport()])
+    .then(function (r) { renderStats(r[0]); renderAttention(r[2], r[3]); }).catch(function (e) { console.error(e); });
 }
 
+$("recurringBtn").onclick=function(){
+  var d=new Date();d.setDate(d.getDate()+1);$("r_start").value=localDateValue(d);$("r_err").textContent="";$("recurringDlg").showModal();
+};
+$("r_cancel").onclick=function(){$("recurringDlg").close();};
+$("recurringForm").onsubmit=function(ev){
+  ev.preventDefault();var body={
+    customer:{name:$("r_name").value,phone:$("r_phone").value,email:$("r_email").value},
+    items:[{description:$("r_desc").value,quantity:parseInt($("r_qty").value,10),unit_price_minor:Math.round(parseFloat($("r_price").value)*100)}],
+    frequency:$("r_frequency").value,start_date:$("r_start").value,due_in_days:parseInt($("r_due").value,10),notes:$("r_notes").value
+  };
+  var save=$("r_save");save.disabled=true;save.textContent="Saving…";
+  api("POST","/api/recurring",body).then(function(v){$("recurringDlg").close();$("recurringForm").reset();toast("Recurring schedule saved.");refresh();})
+    .catch(function(e){$("r_err").textContent=e.message;})
+    .finally(function(){save.disabled=false;save.textContent="Save schedule";});
+};
+$("customerQ").oninput=function(){clearTimeout($("customerQ").t);$("customerQ").t=setTimeout(loadCustomers,250);};
 $("keyBtn").onclick = askKey;
 $("q").oninput = function () { clearTimeout($("q").t); $("q").t = setTimeout(loadInvoices, 250); };
 $("newBtn").onclick = function () {
