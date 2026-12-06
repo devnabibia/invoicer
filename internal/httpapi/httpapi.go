@@ -56,6 +56,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/invoices", api(s.createInvoice))
 	mux.HandleFunc("GET /api/invoices", api(s.listInvoices))
 	mux.HandleFunc("GET /api/invoices/{id}", api(s.getInvoice))
+	mux.HandleFunc("GET /api/invoices/{id}/pdf", api(s.invoicePDF))
 	mux.HandleFunc("POST /api/invoices/{id}/void", api(s.voidInvoice))
 	mux.HandleFunc("POST /api/invoices/{id}/remind", api(s.remind))
 	mux.HandleFunc("POST /api/invoices/{id}/payments", api(s.manualPayment))
@@ -263,6 +264,21 @@ func (s *Server) getInvoice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, s.view(inv, true))
+}
+
+func (s *Server) invoicePDF(w http.ResponseWriter, r *http.Request) {
+	inv, err := s.svc.GetInvoice(r.PathValue("id"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	pdf := invoicePDF(inv, s.svc.PaymentsFor(inv.ID), s.svc.Config().BusinessName)
+	w.Header().Set("Content-Type", "application/pdf")
+	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", inv.Number+".pdf"))
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(pdf)
 }
 
 func (s *Server) voidInvoice(w http.ResponseWriter, r *http.Request) {
