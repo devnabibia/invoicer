@@ -139,11 +139,10 @@ func (s *Service) Customers(query string) []CustomerSummary {
 			v := byID[id]
 			if v == nil { v = &CustomerSummary{ID:id, Customer:inv.Customer}; byID[id] = v }
 			v.InvoiceCount++
+			latest := inv.CreatedAt.After(v.LastInvoiceAt)
 			v.PaidMinor += inv.PaidMinor
 			if inv.Payable() { v.OutstandingMinor += inv.BalanceMinor() }
-			if inv.CreatedAt.After(v.LastInvoiceAt) { v.LastInvoiceAt = inv.CreatedAt }
-			// Prefer the latest non-empty contact values for the directory card.
-			if inv.CreatedAt.After(v.LastInvoiceAt) || v.Customer.Name == "" { v.Customer = inv.Customer }
+			if latest { v.LastInvoiceAt = inv.CreatedAt; v.Customer = inv.Customer }
 		}
 		return nil
 	})
@@ -188,7 +187,7 @@ func (s *Service) Report() BusinessReport {
 	now := s.now().In(s.cfg.Loc)
 	out := BusinessReport{Currency:s.cfg.Currency, GeneratedAt:s.now(), ByPaymentMethod:map[string]int64{}, Monthly:make([]MonthReport,12)}
 	index := map[string]int{}
-	for i:=11;i>=0;i-- { d:=time.Date(now.Year(),now.Month(),1,0,0,0,0,s.cfg.Loc).AddDate(0,-i,0); key:=d.Format("2006-01"); index[key]=len(out.Monthly)-12+i; out.Monthly[index[key]].Month=key }
+	for i:=11;i>=0;i-- { d:=time.Date(now.Year(),now.Month(),1,0,0,0,0,s.cfg.Loc).AddDate(0,-i,0); key:=d.Format("2006-01"); index[key]=11-i; out.Monthly[index[key]].Month=key }
 	_ = s.st.View(func(r store.Reader) error {
 		for _, inv := range r.Invoices() {
 			if inv.Currency != out.Currency { continue }
