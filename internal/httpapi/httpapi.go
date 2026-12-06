@@ -434,7 +434,18 @@ func (s *Server) payStatus(w http.ResponseWriter, r *http.Request) {
 
 var accepted = map[string]any{"ResultCode": 0, "ResultDesc": "Accepted"}
 
-func readBody(r *http.Request) ([]byte, error) { return io.ReadAll(r.Body) }
+const maxWebhookBody = 1 << 20
+
+func readBody(r *http.Request) ([]byte, error) {
+	body, err := io.ReadAll(io.LimitReader(r.Body, maxWebhookBody+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(body) > maxWebhookBody {
+		return nil, errors.New("webhook body exceeds 1 MiB")
+	}
+	return body, nil
+}
 
 func (s *Server) stkCallback(w http.ResponseWriter, r *http.Request) {
 	body, err := readBody(r)
