@@ -134,7 +134,7 @@ the pay page is HTML-escaped and sends `Referrer-Policy: no-referrer`, and unkno
 ## Tests
 
 ```powershell
-go test ./...        # 54 tests
+go test ./...
 go test -race ./...  # with the race detector (needs a C compiler on Windows)
 ```
 
