@@ -496,6 +496,9 @@ func TestSTKFailureLeavesInvoiceOpenAndAllowsRetry(t *testing.T) {
 	if pv.Attempt.Status != domain.AttemptFailed || pv.Attempt.ResultDesc != "Request cancelled by user" || pv.Invoice.Status != domain.StatusOpen {
 		t.Fatalf("%+v", pv)
 	}
+	// Give the next attempt a later timestamp so latest-attempt selection is
+	// deterministic even though the store iterates attempts from a map.
+	e.advance(time.Second)
 	if _, err := e.svc.InitiateSTK(ctx(), inv.Token, "0712345678"); err != nil {
 		t.Fatalf("customer must be able to try again: %v", err)
 	}
