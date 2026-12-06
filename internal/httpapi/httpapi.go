@@ -58,7 +58,6 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/invoices", api(s.listInvoices))
 	mux.HandleFunc("GET /api/invoices/{id}", api(s.getInvoice))
 	mux.HandleFunc("GET /api/invoices/{id}/pdf", api(s.invoicePDF))
-	mux.HandleFunc("GET /api/invoices/{id}/pdf", api(s.invoicePDF))
 	mux.HandleFunc("POST /api/invoices/{id}/void", api(s.voidInvoice))
 	mux.HandleFunc("POST /api/invoices/{id}/remind", api(s.remind))
 	mux.HandleFunc("POST /api/invoices/{id}/payments", api(s.manualPayment))
