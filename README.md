@@ -55,6 +55,7 @@ The response includes `pay_url`: send that to your customer (reminders do this a
 | `POST /api/invoices` | create (send `Idempotency-Key` so retries never duplicate) |
 | `GET /api/invoices?status=unpaid\|overdue\|paid\|void&q=` | list / search |
 | `GET /api/invoices/{id}` | detail with payments |
+| `GET /api/invoices/{id}/pdf` | download a printable PDF invoice (API key required) |
 | `POST /api/invoices/{id}/remind` · `/void` · `/payments` | nudge now · cancel · record cash/bank payment |
 | `GET /api/stats` | outstanding, overdue, collected this month |
 | `GET /api/notifications?status=failed` · `POST .../{id}/retry` | undelivered messages |
