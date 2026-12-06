@@ -500,7 +500,6 @@ func TestDashboardIsServed(t *testing.T) {
 	}
 }
 
-
 func TestCustomerRecurringAndReportEndpoints(t *testing.T) {
 	a, _ := newApp(t)
 	a.createInvoice("0712345678")
@@ -520,8 +519,8 @@ func TestCustomerRecurringAndReportEndpoints(t *testing.T) {
 
 	start := time.Now().In(eat).AddDate(0, 0, 2).Format("2006-01-02")
 	code, schedule, raw := a.do(http.MethodPost, "/api/recurring", map[string]any{
-		"customer": map[string]any{"name": "Jane Wanjiru", "phone": "0712345678"},
-		"items": []map[string]any{{"description": "Monthly support", "quantity": 1, "unit_price_minor": 100000}},
+		"customer":  map[string]any{"name": "Jane Wanjiru", "phone": "0712345678"},
+		"items":     []map[string]any{{"description": "Monthly support", "quantity": 1, "unit_price_minor": 100000}},
 		"frequency": "monthly", "start_date": start, "due_in_days": 14,
 	})
 	if code != http.StatusCreated {
