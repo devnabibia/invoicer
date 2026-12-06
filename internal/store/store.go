@@ -80,7 +80,7 @@ type snapshot struct {
 	Payments  []domain.Payment      `json:"payments"`
 	Attempts  []domain.Attempt      `json:"attempts"`
 	Notifs    []domain.Notification `json:"notifications"`
-	Recurring []domain.RecurringInvoice      `json:"recurring_invoices,omitempty"`
+	Recurring []domain.RecurringInvoice `json:"recurring_invoices,omitempty"`
 }
 
 const (
@@ -100,7 +100,7 @@ func Open(dir string) (*Store, error) {
 		dir:      dir,
 		invoices: map[string]domain.Invoice{}, reminders: map[string]domain.Reminder{},
 		payments: map[string]domain.Payment{}, attempts: map[string]domain.Attempt{},
-		notifs:   map[string]domain.Notification{}, recurring: map[string]domain.RecurringInvoice{},
+		notifs: map[string]domain.Notification{}, recurring: map[string]domain.RecurringInvoice{},
 		byNumber: map[string]string{}, byToken: map[string]string{}, byIdem: map[string]string{},
 		payRef: map[string]string{}, attemptByCheckout: map[string]string{}, notifByDedup: map[string]string{},
 	}
@@ -230,7 +230,9 @@ func (s *Store) applyOp(o op) error {
 		s.putAttempt(v)
 	case "recurring":
 		var v domain.RecurringInvoice
-		if err := json.Unmarshal(o.V, &v); err != nil { return err }
+		if err := json.Unmarshal(o.V, &v); err != nil {
+			return err
+		}
 		s.recurring[v.ID] = v
 	case "notif":
 		var v domain.Notification
