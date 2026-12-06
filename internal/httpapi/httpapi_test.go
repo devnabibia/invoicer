@@ -388,6 +388,9 @@ func TestManualPaymentVoidAndRemindOverHTTP(t *testing.T) {
 	if code != 200 || got["status"] != "partially_paid" {
 		t.Fatalf("%d %+v", code, got)
 	}
+	if code, out, _ := a.do("POST", "/api/invoices/"+id+"/payments", map[string]any{"amount_minor": 700001, "method": "cash"}); code != 409 || out["error"] == nil {
+		t.Fatalf("manual overpayment must be rejected: %d %+v", code, out)
+	}
 	if code, _, _ := a.do("POST", "/api/invoices/"+id+"/payments", map[string]any{"amount_minor": 100, "method": "mpesa_stk"}); code != 400 {
 		t.Fatalf("clients must not fake M-Pesa payments: %d", code)
 	}
@@ -404,6 +407,9 @@ func TestManualPaymentVoidAndRemindOverHTTP(t *testing.T) {
 	}
 	if code, _, _ := a.do("POST", "/api/invoices/"+fmt.Sprint(other["id"])+"/remind", nil); code != 409 {
 		t.Fatalf("no reminders for void invoices: %d", code)
+	}
+	if code, out, _ := a.do("POST", "/api/invoices/"+fmt.Sprint(other["id"])+"/payments", map[string]any{"amount_minor": 100, "method": "cash"}); code != 409 || out["error"] == nil {
+		t.Fatalf("manual payment on void invoice must be rejected: %d %+v", code, out)
 	}
 }
 
