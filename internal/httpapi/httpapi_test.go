@@ -499,3 +499,46 @@ func TestDashboardIsServed(t *testing.T) {
 		t.Fatalf("%d", code)
 	}
 }
+
+
+func TestCustomerRecurringAndReportEndpoints(t *testing.T) {
+	a, _ := newApp(t)
+	a.createInvoice("0712345678")
+
+	code, _, raw := a.do(http.MethodGet, "/api/customers?q=jane", nil)
+	if code != http.StatusOK {
+		t.Fatalf("customers endpoint: %d %s", code, raw)
+	}
+	var customers []service.CustomerSummary
+	if err := json.Unmarshal([]byte(raw), &customers); err != nil || len(customers) != 1 {
+		t.Fatalf("customer directory response: %s err=%v", raw, err)
+	}
+	code, _, raw = a.do(http.MethodGet, "/api/customers/"+customers[0].ID, nil)
+	if code != http.StatusOK || !strings.Contains(raw, "INV-0001") {
+		t.Fatalf("customer detail endpoint: %d %s", code, raw)
+	}
+
+	start := time.Now().In(eat).AddDate(0, 0, 2).Format("2006-01-02")
+	code, schedule, raw := a.do(http.MethodPost, "/api/recurring", map[string]any{
+		"customer": map[string]any{"name": "Jane Wanjiru", "phone": "0712345678"},
+		"items": []map[string]any{{"description": "Monthly support", "quantity": 1, "unit_price_minor": 100000}},
+		"frequency": "monthly", "start_date": start, "due_in_days": 14,
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("create recurring schedule: %d %s", code, raw)
+	}
+	id := fmt.Sprint(schedule["id"])
+	code, updated, raw := a.do(http.MethodPatch, "/api/recurring/"+id, map[string]any{"active": false})
+	if code != http.StatusOK || updated["active"] != false {
+		t.Fatalf("pause recurring schedule: %d %s", code, raw)
+	}
+
+	code, report, raw := a.do(http.MethodGet, "/api/reports", nil)
+	if code != http.StatusOK {
+		t.Fatalf("business report endpoint: %d %s", code, raw)
+	}
+	months, ok := report["monthly"].([]any)
+	if !ok || len(months) != 12 {
+		t.Fatalf("report should contain 12 months: %s", raw)
+	}
+}
