@@ -56,6 +56,12 @@ func (s *Service) RecordManualPayment(invoiceID string, amountMinor int64, metho
 		if _, dup := tx.PaymentByRef(method, reference); dup {
 			return nil // same bank reference submitted twice: idempotent
 		}
+		if !inv.Payable() {
+			return ErrNotPayable
+		}
+		if amountMinor > inv.BalanceMinor() {
+			return fmt.Errorf("%w: payment exceeds outstanding balance", ErrConflict)
+		}
 		now := s.now()
 		s.applyPayment(tx, &inv, domain.Payment{ID: newID(), AmountMinor: amountMinor, Method: method,
 			Reference: reference, ReceivedAt: now, CreatedAt: now}, now)
