@@ -29,10 +29,9 @@ jobs:
 
       - name: Check formatting
         run: |
-          files="$(gofmt -l $(git ls-files '*.go'))"
-          if [ -n "$files" ]; then
-            echo "Go files need gofmt:"
-            echo "$files"
+          diff="$(gofmt -d $(git ls-files '*.go'))"
+          if [ -n "$diff" ]; then
+            echo "$diff"
             exit 1
           fi
 
